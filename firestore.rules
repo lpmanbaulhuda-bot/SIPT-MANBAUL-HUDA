@@ -1,0 +1,501 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'lp.manbaulhuda@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapAdmin() || (isVerified() && hasUserDoc() && userProfile().role == 'super_admin' && userProfile().aktif == true);
+    }
+
+    function isAdminYayasan() {
+      return isSuperAdmin() || (isVerified() && hasUserDoc() && userProfile().role == 'admin_yayasan' && userProfile().aktif == true);
+    }
+
+    function canAccessUnit(unitId) {
+      return isAdminYayasan() || (
+        isVerified() && hasUserDoc() && userProfile().aktif == true &&
+        userProfile().unitIds is list && unitId in userProfile().unitIds
+      );
+    }
+
+    function isBendaharaForUnit(unitId) {
+      return isSuperAdmin() || (
+        isVerified() && hasUserDoc() && userProfile().aktif == true &&
+        userProfile().role == 'bendahara' &&
+        userProfile().unitIds is list && unitId in userProfile().unitIds
+      );
+    }
+
+    function isKepalaUnitForUnit(unitId) {
+      return isSuperAdmin() || (
+        isVerified() && hasUserDoc() && userProfile().aktif == true &&
+        userProfile().role == 'kepala_unit' &&
+        userProfile().unitIds is list && unitId in userProfile().unitIds
+      );
+    }
+
+    function isOperatorForUnit(unitId) {
+      return isAdminYayasan() || (
+        isVerified() && hasUserDoc() && userProfile().aktif == true &&
+        userProfile().role == 'operator' &&
+        userProfile().unitIds is list && unitId in userProfile().unitIds
+      );
+    }
+
+    function isWaliOfSiswa(siswaId) {
+      return isVerified() && hasUserDoc() && userProfile().aktif == true &&
+        userProfile().role == 'wali_murid' &&
+        userProfile().siswaIds is list && siswaId in userProfile().siswaIds;
+    }
+
+    function isShortString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'nama', 'email', 'role', 'unitIds', 'siswaIds', 'aktif']) &&
+        data.keys().hasOnly(['uid', 'nama', 'email', 'telepon', 'role', 'unitIds', 'kelasId', 'siswaIds', 'aktif', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isShortString(data.nama, 2, 120) &&
+        isShortString(data.email, 5, 160) &&
+        (!('telepon' in data) || isShortString(data.telepon, 0, 30)) &&
+        data.role in ['super_admin', 'admin_yayasan', 'kepala_unit', 'bendahara', 'operator', 'wali_kelas', 'wali_murid'] &&
+        isBoundedStringList(data.unitIds, 10) &&
+        (!('kelasId' in data) || isShortString(data.kelasId, 0, 64)) &&
+        isBoundedStringList(data.siswaIds, 10) &&
+        data.aktif is bool;
+    }
+
+    function isValidYayasan(data) {
+      return data.keys().hasAll(['nama', 'alamat', 'telepon', 'email', 'pimpinan', 'prefixPembayaran', 'prefixTabungan']) &&
+        data.keys().hasOnly(['nama', 'alamat', 'telepon', 'email', 'pimpinan', 'singkatan', 'prefixPembayaran', 'prefixTabungan', 'formatTanggal', 'metodePembayaranAktif', 'updatedAt']) &&
+        isShortString(data.nama, 2, 160) &&
+        isShortString(data.alamat, 2, 300) &&
+        isShortString(data.telepon, 3, 40) &&
+        isShortString(data.email, 5, 160) &&
+        isShortString(data.pimpinan, 2, 120) &&
+        isShortString(data.prefixPembayaran, 2, 16) &&
+        isShortString(data.prefixTabungan, 2, 16) &&
+        (!('singkatan' in data) || isShortString(data.singkatan, 0, 20)) &&
+        (!('formatTanggal' in data) || isShortString(data.formatTanggal, 0, 24)) &&
+        (!('metodePembayaranAktif' in data) || isBoundedStringList(data.metodePembayaranAktif, 10));
+    }
+
+    function isValidUnit(data) {
+      return data.keys().hasAll(['kode', 'nama', 'jenis', 'alamat', 'kepalaUnit', 'telepon', 'aktif']) &&
+        data.keys().hasOnly(['kode', 'nama', 'jenis', 'alamat', 'kepalaUnit', 'telepon', 'aktif']) &&
+        isShortString(data.kode, 2, 16) &&
+        isShortString(data.nama, 2, 120) &&
+        isShortString(data.jenis, 2, 60) &&
+        isShortString(data.alamat, 2, 250) &&
+        isShortString(data.kepalaUnit, 2, 120) &&
+        isShortString(data.telepon, 3, 30) &&
+        data.aktif is bool;
+    }
+
+    function isValidTahunPelajaran(data) {
+      return data.keys().hasAll(['nama', 'unitId', 'tanggalMulai', 'tanggalSelesai', 'aktif']) &&
+        data.keys().hasOnly(['nama', 'unitId', 'tanggalMulai', 'tanggalSelesai', 'aktif']) &&
+        isShortString(data.nama, 4, 32) &&
+        isValidId(data.unitId) &&
+        isShortString(data.tanggalMulai, 8, 20) &&
+        isShortString(data.tanggalSelesai, 8, 20) &&
+        data.aktif is bool;
+    }
+
+    function isValidKelas(data) {
+      return data.keys().hasAll(['nama', 'tingkat', 'unitId', 'tahunPelajaranId', 'waliKelas', 'kapasitas']) &&
+        data.keys().hasOnly(['nama', 'tingkat', 'unitId', 'tahunPelajaranId', 'waliKelas', 'kapasitas']) &&
+        isShortString(data.nama, 1, 60) &&
+        isShortString(data.tingkat, 1, 40) &&
+        isValidId(data.unitId) &&
+        isValidId(data.tahunPelajaranId) &&
+        isShortString(data.waliKelas, 2, 120) &&
+        data.kapasitas is int && data.kapasitas >= 1 && data.kapasitas <= 200;
+    }
+
+    function isValidSiswa(data) {
+      return data.keys().hasAll(['nis', 'namaLengkap', 'jenisKelamin', 'status', 'unitId']) &&
+        data.keys().hasOnly(['nis', 'nisn', 'namaLengkap', 'jenisKelamin', 'tempatLahir', 'tanggalLahir', 'alamat', 'namaAyah', 'namaIbu', 'teleponWali', 'status', 'unitId', 'waliUserId']) &&
+        isShortString(data.nis, 3, 32) &&
+        (!('nisn' in data) || isShortString(data.nisn, 0, 32)) &&
+        isShortString(data.namaLengkap, 2, 120) &&
+        data.jenisKelamin in ['L', 'P'] &&
+        (!('tempatLahir' in data) || isShortString(data.tempatLahir, 0, 80)) &&
+        (!('tanggalLahir' in data) || isShortString(data.tanggalLahir, 0, 20)) &&
+        (!('alamat' in data) || isShortString(data.alamat, 0, 250)) &&
+        (!('namaAyah' in data) || isShortString(data.namaAyah, 0, 120)) &&
+        (!('namaIbu' in data) || isShortString(data.namaIbu, 0, 120)) &&
+        (!('teleponWali' in data) || isShortString(data.teleponWali, 0, 30)) &&
+        data.status in ['aktif', 'lulus', 'pindah', 'nonaktif'] &&
+        isValidId(data.unitId) &&
+        (!('waliUserId' in data) || isShortString(data.waliUserId, 0, 128));
+    }
+
+    function isValidPenempatan(data) {
+      return data.keys().hasAll(['siswaId', 'unitId', 'tahunPelajaranId', 'kelasId', 'tanggalDaftar', 'status']) &&
+        data.keys().hasOnly(['siswaId', 'unitId', 'tahunPelajaranId', 'kelasId', 'tanggalDaftar', 'status']) &&
+        isValidId(data.siswaId) &&
+        isValidId(data.unitId) &&
+        isValidId(data.tahunPelajaranId) &&
+        isValidId(data.kelasId) &&
+        isShortString(data.tanggalDaftar, 8, 20) &&
+        data.status in ['aktif', 'naik_kelas', 'lulus', 'pindah'];
+    }
+
+    function isValidJenisPembayaran(data) {
+      return data.keys().hasAll(['kode', 'nama', 'unitId', 'tahunPelajaranId', 'nominalTarif', 'kategori', 'periode', 'aktif']) &&
+        data.keys().hasOnly(['kode', 'nama', 'unitId', 'tahunPelajaranId', 'nominalTarif', 'kategori', 'periode', 'tanggalJatuhTempo', 'aktif']) &&
+        isShortString(data.kode, 2, 24) &&
+        isShortString(data.nama, 2, 120) &&
+        isValidId(data.unitId) &&
+        isValidId(data.tahunPelajaranId) &&
+        data.nominalTarif is number && data.nominalTarif >= 0 &&
+        data.kategori in ['rutin', 'nonrutin'] &&
+        data.periode in ['bulanan', 'semester', 'tahunan', 'sekali'] &&
+        (!('tanggalJatuhTempo' in data) || (data.tanggalJatuhTempo is int && data.tanggalJatuhTempo >= 1 && data.tanggalJatuhTempo <= 31)) &&
+        data.aktif is bool;
+    }
+
+    function isValidTarifPembayaran(data) {
+      return data.keys().hasAll(['jenisPembayaranId', 'unitId', 'tahunPelajaranId', 'kelasId', 'nominal']) &&
+        data.keys().hasOnly(['jenisPembayaranId', 'unitId', 'tahunPelajaranId', 'kelasId', 'nominal']) &&
+        isValidId(data.jenisPembayaranId) &&
+        isValidId(data.unitId) &&
+        isValidId(data.tahunPelajaranId) &&
+        isShortString(data.kelasId, 1, 64) &&
+        data.nominal is number && data.nominal >= 0;
+    }
+
+    function isValidPotongan(data) {
+      return data.keys().hasAll(['siswaId', 'unitId', 'jenisPembayaranId', 'tipePotongan', 'nilai', 'statusPersetujuan']) &&
+        data.keys().hasOnly(['siswaId', 'unitId', 'jenisPembayaranId', 'tipePotongan', 'nilai', 'berlakuMulai', 'berlakuSelesai', 'keterangan', 'statusPersetujuan', 'disetujuiOleh']) &&
+        isValidId(data.siswaId) &&
+        isValidId(data.unitId) &&
+        isShortString(data.jenisPembayaranId, 1, 64) &&
+        data.tipePotongan in ['persentase', 'nominal', 'beasiswa', 'subsidi_yayasan', 'pembebasan', 'khusus'] &&
+        data.nilai is number && data.nilai >= 0 &&
+        (!('berlakuMulai' in data) || isShortString(data.berlakuMulai, 0, 20)) &&
+        (!('berlakuSelesai' in data) || isShortString(data.berlakuSelesai, 0, 20)) &&
+        (!('keterangan' in data) || isShortString(data.keterangan, 0, 250)) &&
+        data.statusPersetujuan in ['menunggu', 'disetujui', 'ditolak'] &&
+        (!('disetujuiOleh' in data) || isShortString(data.disetujuiOleh, 0, 120));
+    }
+
+    function isValidTagihan(data) {
+      return data.keys().hasAll(['siswaId', 'unitId', 'tahunPelajaranId', 'kelasId', 'jenisPembayaranId', 'nominalTarif', 'nominalPotongan', 'totalTagihan', 'totalTerbayar', 'sisaTagihan', 'status']) &&
+        data.keys().hasOnly(['siswaId', 'unitId', 'tahunPelajaranId', 'kelasId', 'jenisPembayaranId', 'periodeLabel', 'nominalTarif', 'nominalPotongan', 'totalTagihan', 'totalTerbayar', 'sisaTagihan', 'status', 'jatuhTempo']) &&
+        isValidId(data.siswaId) &&
+        isValidId(data.unitId) &&
+        isValidId(data.tahunPelajaranId) &&
+        isValidId(data.kelasId) &&
+        isValidId(data.jenisPembayaranId) &&
+        (!('periodeLabel' in data) || isShortString(data.periodeLabel, 0, 40)) &&
+        data.nominalTarif is number && data.nominalTarif >= 0 &&
+        data.nominalPotongan is number && data.nominalPotongan >= 0 &&
+        data.totalTagihan is number && data.totalTagihan >= 0 &&
+        data.totalTerbayar is number && data.totalTerbayar >= 0 &&
+        data.sisaTagihan is number && data.sisaTagihan >= 0 &&
+        data.status in ['belum_bayar', 'belum_lunas', 'lunas'] &&
+        (!('jatuhTempo' in data) || isShortString(data.jatuhTempo, 0, 20));
+    }
+
+    function isValidTransaksiPembayaran(data) {
+      return data.keys().hasAll(['nomorTransaksi', 'tagihanId', 'siswaId', 'unitId', 'tanggalTransaksi', 'nominalBayar', 'metodePembayaran', 'petugasUid', 'petugasNama', 'status']) &&
+        data.keys().hasOnly(['nomorTransaksi', 'tagihanId', 'siswaId', 'unitId', 'tahunPelajaranId', 'kelasId', 'jenisPembayaranId', 'tanggalTransaksi', 'nominalTarif', 'potonganBiaya', 'nominalBayar', 'metodePembayaran', 'keterangan', 'petugasUid', 'petugasNama', 'status', 'voidAlasan', 'voidOleh', 'voidWaktu']) &&
+        isShortString(data.nomorTransaksi, 5, 40) &&
+        isValidId(data.tagihanId) &&
+        isValidId(data.siswaId) &&
+        isValidId(data.unitId) &&
+        (!('tahunPelajaranId' in data) || isShortString(data.tahunPelajaranId, 0, 64)) &&
+        (!('kelasId' in data) || isShortString(data.kelasId, 0, 64)) &&
+        (!('jenisPembayaranId' in data) || isShortString(data.jenisPembayaranId, 0, 64)) &&
+        isShortString(data.tanggalTransaksi, 8, 32) &&
+        (!('nominalTarif' in data) || (data.nominalTarif is number && data.nominalTarif >= 0)) &&
+        (!('potonganBiaya' in data) || (data.potonganBiaya is number && data.potonganBiaya >= 0)) &&
+        data.nominalBayar is number && data.nominalBayar > 0 &&
+        data.metodePembayaran in ['Tunai', 'Transfer Bank', 'QRIS', 'Lainnya'] &&
+        (!('keterangan' in data) || isShortString(data.keterangan, 0, 250)) &&
+        isShortString(data.petugasUid, 1, 128) &&
+        isShortString(data.petugasNama, 2, 120) &&
+        data.status in ['berhasil', 'void'] &&
+        (!('voidAlasan' in data) || isShortString(data.voidAlasan, 0, 250)) &&
+        (!('voidOleh' in data) || isShortString(data.voidOleh, 0, 120)) &&
+        (!('voidWaktu' in data) || isShortString(data.voidWaktu, 0, 32));
+    }
+
+    function isValidRekeningTabungan(data) {
+      return data.keys().hasAll(['nomorRekening', 'siswaId', 'unitId', 'tanggalPembukaan', 'saldoAwal', 'saldoAkhir', 'status']) &&
+        data.keys().hasOnly(['nomorRekening', 'siswaId', 'unitId', 'tanggalPembukaan', 'saldoAwal', 'saldoAkhir', 'status']) &&
+        isShortString(data.nomorRekening, 5, 40) &&
+        isValidId(data.siswaId) &&
+        isValidId(data.unitId) &&
+        isShortString(data.tanggalPembukaan, 8, 20) &&
+        data.saldoAwal is number && data.saldoAwal >= 0 &&
+        data.saldoAkhir is number && data.saldoAkhir >= 0 &&
+        data.status in ['aktif', 'nonaktif'];
+    }
+
+    function isValidTransaksiTabungan(data) {
+      return data.keys().hasAll(['nomorTransaksi', 'rekeningId', 'siswaId', 'unitId', 'jenis', 'tanggalTransaksi', 'nominal', 'saldoSebelum', 'saldoSesudah', 'petugasUid', 'petugasNama', 'status']) &&
+        data.keys().hasOnly(['nomorTransaksi', 'rekeningId', 'siswaId', 'unitId', 'jenis', 'tanggalTransaksi', 'nominal', 'saldoSebelum', 'saldoSesudah', 'namaPengambil', 'relasiWali', 'persetujuanPetugas', 'keterangan', 'petugasUid', 'petugasNama', 'status']) &&
+        isShortString(data.nomorTransaksi, 5, 40) &&
+        isValidId(data.rekeningId) &&
+        isValidId(data.siswaId) &&
+        isValidId(data.unitId) &&
+        data.jenis in ['setoran', 'penarikan'] &&
+        isShortString(data.tanggalTransaksi, 8, 32) &&
+        data.nominal is number && data.nominal > 0 &&
+        data.saldoSebelum is number && data.saldoSebelum >= 0 &&
+        data.saldoSesudah is number && data.saldoSesudah >= 0 &&
+        (!('namaPengambil' in data) || isShortString(data.namaPengambil, 0, 120)) &&
+        (!('relasiWali' in data) || isShortString(data.relasiWali, 0, 60)) &&
+        (!('persetujuanPetugas' in data) || isShortString(data.persetujuanPetugas, 0, 120)) &&
+        (!('keterangan' in data) || isShortString(data.keterangan, 0, 250)) &&
+        isShortString(data.petugasUid, 1, 128) &&
+        isShortString(data.petugasNama, 2, 120) &&
+        data.status in ['berhasil', 'void'];
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['aksi', 'modul', 'entitasId', 'userUid', 'userNama', 'detail', 'waktu']) &&
+        data.keys().hasOnly(['aksi', 'modul', 'entitasId', 'unitId', 'userUid', 'userNama', 'detail', 'waktu']) &&
+        isShortString(data.aksi, 2, 60) &&
+        isShortString(data.modul, 2, 60) &&
+        isShortString(data.entitasId, 1, 80) &&
+        (!('unitId' in data) || isShortString(data.unitId, 0, 64)) &&
+        isShortString(data.userUid, 1, 128) &&
+        isShortString(data.userNama, 2, 120) &&
+        isShortString(data.detail, 2, 400) &&
+        isShortString(data.waktu, 8, 32);
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. Users (PII Protected)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && ((isSignedIn() && request.auth.uid == userId) || isAdminYayasan());
+      allow list: if isAdminYayasan();
+      allow create: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
+        isAdminYayasan() ||
+        (request.auth.uid == userId && incoming().uid == request.auth.uid && incoming().role == 'wali_murid' && incoming().unitIds.size() == 0 && incoming().siswaIds.size() == 0)
+      );
+      allow update: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
+        isAdminYayasan() ||
+        (request.auth.uid == userId &&
+          incoming().uid == existing().uid &&
+          incoming().role == existing().role &&
+          incoming().unitIds == existing().unitIds &&
+          incoming().siswaIds == existing().siswaIds &&
+          incoming().aktif == existing().aktif &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'telepon', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // 2. Yayasan & App Settings
+    match /yayasan/{yayasanId} {
+      allow get: if isValidId(yayasanId) && isVerified();
+      allow list: if isVerified() && (isAdminYayasan() || hasUserDoc());
+      allow create, update: if isValidId(yayasanId) && isSuperAdmin() && isValidYayasan(incoming());
+      allow delete: if false;
+    }
+
+    // 3. Units (Unit-Scoped Access)
+    match /units/{unitId} {
+      allow get: if isValidId(unitId) && (canAccessUnit(unitId) || (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid'));
+      allow list: if isAdminYayasan() || (isVerified() && hasUserDoc() && (unitId in userProfile().unitIds || userProfile().role == 'wali_murid'));
+      allow create, update: if isValidId(unitId) && isAdminYayasan() && isValidUnit(incoming());
+      allow delete: if isValidId(unitId) && isSuperAdmin();
+    }
+
+    // 4. Tahun Pelajaran
+    match /tahunPelajaran/{tahunId} {
+      allow get: if isValidId(tahunId) && (canAccessUnit(existing().unitId) || (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid'));
+      allow list: if isAdminYayasan() || (isVerified() && hasUserDoc() && (existing().unitId in userProfile().unitIds || userProfile().role == 'wali_murid'));
+      allow create: if isValidId(tahunId) && isValidTahunPelajaran(incoming()) && isOperatorForUnit(incoming().unitId);
+      allow update: if isValidId(tahunId) && isValidTahunPelajaran(incoming()) && incoming().unitId == existing().unitId && isOperatorForUnit(existing().unitId);
+      allow delete: if isValidId(tahunId) && isAdminYayasan();
+    }
+
+    // 5. Kelas
+    match /kelas/{kelasId} {
+      allow get: if isValidId(kelasId) && (canAccessUnit(existing().unitId) || (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid'));
+      allow list: if isAdminYayasan() || (isVerified() && hasUserDoc() && (existing().unitId in userProfile().unitIds || userProfile().role == 'wali_murid'));
+      allow create: if isValidId(kelasId) && isValidKelas(incoming()) && isOperatorForUnit(incoming().unitId);
+      allow update: if isValidId(kelasId) && isValidKelas(incoming()) && incoming().unitId == existing().unitId && isOperatorForUnit(existing().unitId);
+      allow delete: if isValidId(kelasId) && isOperatorForUnit(existing().unitId);
+    }
+
+    // 6. Siswa (Master Data — PII Scoped by Unit or Linked Wali Murid)
+    match /siswa/{siswaId} {
+      allow get: if isValidId(siswaId) && (canAccessUnit(existing().unitId) || isWaliOfSiswa(siswaId));
+      allow list: if isAdminYayasan() ||
+        (isVerified() && hasUserDoc() && userProfile().unitIds is list && existing().unitId in userProfile().unitIds) ||
+        (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid' && existing().waliUserId == request.auth.uid);
+      allow create: if isValidId(siswaId) && isValidSiswa(incoming()) && isOperatorForUnit(incoming().unitId);
+      allow update: if isValidId(siswaId) && isValidSiswa(incoming()) && isOperatorForUnit(existing().unitId);
+      allow delete: if isValidId(siswaId) && isSuperAdmin();
+    }
+
+    // 7. Penempatan Siswa
+    match /penempatanSiswa/{penempatanId} {
+      allow get: if isValidId(penempatanId) && (canAccessUnit(existing().unitId) || isWaliOfSiswa(existing().siswaId));
+      allow list: if isAdminYayasan() ||
+        (isVerified() && hasUserDoc() && userProfile().unitIds is list && existing().unitId in userProfile().unitIds) ||
+        (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid' && existing().siswaId in userProfile().siswaIds);
+      allow create: if isValidId(penempatanId) && isValidPenempatan(incoming()) && isOperatorForUnit(incoming().unitId);
+      allow update: if isValidId(penempatanId) && isValidPenempatan(incoming()) && incoming().siswaId == existing().siswaId && isOperatorForUnit(existing().unitId);
+      allow delete: if isValidId(penempatanId) && isSuperAdmin();
+    }
+
+    // 8. Jenis Pembayaran
+    match /jenisPembayaran/{jenisId} {
+      allow get: if isValidId(jenisId) && (canAccessUnit(existing().unitId) || (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid'));
+      allow list: if isAdminYayasan() || (isVerified() && hasUserDoc() && (existing().unitId in userProfile().unitIds || userProfile().role == 'wali_murid'));
+      allow create: if isValidId(jenisId) && isValidJenisPembayaran(incoming()) && (isBendaharaForUnit(incoming().unitId) || isAdminYayasan());
+      allow update: if isValidId(jenisId) && isValidJenisPembayaran(incoming()) && incoming().unitId == existing().unitId && (isBendaharaForUnit(existing().unitId) || isAdminYayasan());
+      allow delete: if isValidId(jenisId) && isSuperAdmin();
+    }
+
+    // 9. Tarif Pembayaran
+    match /tarifPembayaran/{tarifId} {
+      allow get: if isValidId(tarifId) && canAccessUnit(existing().unitId);
+      allow list: if isAdminYayasan() || (isVerified() && hasUserDoc() && existing().unitId in userProfile().unitIds);
+      allow create: if isValidId(tarifId) && isValidTarifPembayaran(incoming()) && (isBendaharaForUnit(incoming().unitId) || isAdminYayasan());
+      allow update: if isValidId(tarifId) && isValidTarifPembayaran(incoming()) && incoming().unitId == existing().unitId && (isBendaharaForUnit(existing().unitId) || isAdminYayasan());
+      allow delete: if isValidId(tarifId) && (isBendaharaForUnit(existing().unitId) || isSuperAdmin());
+    }
+
+    // 10. Potongan Siswa
+    match /potonganSiswa/{potonganId} {
+      allow get: if isValidId(potonganId) && (canAccessUnit(existing().unitId) || isWaliOfSiswa(existing().siswaId));
+      allow list: if isAdminYayasan() ||
+        (isVerified() && hasUserDoc() && existing().unitId in userProfile().unitIds) ||
+        (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid' && existing().siswaId in userProfile().siswaIds);
+      allow create: if isValidId(potonganId) && isValidPotongan(incoming()) && (isBendaharaForUnit(incoming().unitId) || isAdminYayasan());
+      allow update: if isValidId(potonganId) && isValidPotongan(incoming()) && incoming().siswaId == existing().siswaId && incoming().unitId == existing().unitId && (
+        isAdminYayasan() ||
+        isBendaharaForUnit(existing().unitId) ||
+        (isKepalaUnitForUnit(existing().unitId) && incoming().diff(existing()).affectedKeys().hasOnly(['statusPersetujuan', 'disetujuiOleh']))
+      );
+      allow delete: if false;
+    }
+
+    // 11. Tagihan Siswa
+    match /tagihan/{tagihanId} {
+      allow get: if isValidId(tagihanId) && (canAccessUnit(existing().unitId) || isWaliOfSiswa(existing().siswaId));
+      allow list: if isAdminYayasan() ||
+        (isVerified() && hasUserDoc() && existing().unitId in userProfile().unitIds) ||
+        (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid' && existing().siswaId in userProfile().siswaIds);
+      allow create: if isValidId(tagihanId) && isValidTagihan(incoming()) && (isBendaharaForUnit(incoming().unitId) || isAdminYayasan());
+      allow update: if isValidId(tagihanId) && isValidTagihan(incoming()) &&
+        incoming().siswaId == existing().siswaId &&
+        incoming().unitId == existing().unitId && (
+        isAdminYayasan() ||
+        (isBendaharaForUnit(existing().unitId) && incoming().diff(existing()).affectedKeys().hasOnly(['nominalPotongan', 'totalTagihan', 'totalTerbayar', 'sisaTagihan', 'status']))
+      );
+      allow delete: if false;
+    }
+
+    // 12. Transaksi Pembayaran (Immutable Financial Ledger — Void Only, Never Delete)
+    match /transaksiPembayaran/{trxId} {
+      allow get: if isValidId(trxId) && (canAccessUnit(existing().unitId) || isWaliOfSiswa(existing().siswaId));
+      allow list: if isAdminYayasan() ||
+        (isVerified() && hasUserDoc() && existing().unitId in userProfile().unitIds) ||
+        (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid' && existing().siswaId in userProfile().siswaIds);
+      allow create: if isValidId(trxId) && isValidTransaksiPembayaran(incoming()) &&
+        incoming().status == 'berhasil' &&
+        incoming().petugasUid == request.auth.uid &&
+        (isBendaharaForUnit(incoming().unitId) || isSuperAdmin());
+      allow update: if isValidId(trxId) && isValidTransaksiPembayaran(incoming()) &&
+        existing().status == 'berhasil' &&
+        incoming().status == 'void' &&
+        incoming().petugasUid == existing().petugasUid &&
+        incoming().nominalBayar == existing().nominalBayar &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'voidAlasan', 'voidOleh', 'voidWaktu']) &&
+        (isSuperAdmin() || isKepalaUnitForUnit(existing().unitId) || isBendaharaForUnit(existing().unitId));
+      allow delete: if false;
+    }
+
+    // 13. Rekening Tabungan (Non-Negative Balance Enforced)
+    match /rekeningTabungan/{rekeningId} {
+      allow get: if isValidId(rekeningId) && (canAccessUnit(existing().unitId) || isWaliOfSiswa(existing().siswaId));
+      allow list: if isAdminYayasan() ||
+        (isVerified() && hasUserDoc() && existing().unitId in userProfile().unitIds) ||
+        (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid' && existing().siswaId in userProfile().siswaIds);
+      allow create: if isValidId(rekeningId) && isValidRekeningTabungan(incoming()) && (isBendaharaForUnit(incoming().unitId) || isAdminYayasan());
+      allow update: if isValidId(rekeningId) && isValidRekeningTabungan(incoming()) &&
+        incoming().siswaId == existing().siswaId &&
+        incoming().unitId == existing().unitId &&
+        incoming().saldoAkhir >= 0 &&
+        (isSuperAdmin() || (isBendaharaForUnit(existing().unitId) && incoming().diff(existing()).affectedKeys().hasOnly(['saldoAkhir', 'status'])));
+      allow delete: if false;
+    }
+
+    // 14. Transaksi Tabungan (Immutable Ledger — Never Delete)
+    match /transaksiTabungan/{trxTabId} {
+      allow get: if isValidId(trxTabId) && (canAccessUnit(existing().unitId) || isWaliOfSiswa(existing().siswaId));
+      allow list: if isAdminYayasan() ||
+        (isVerified() && hasUserDoc() && existing().unitId in userProfile().unitIds) ||
+        (isVerified() && hasUserDoc() && userProfile().role == 'wali_murid' && existing().siswaId in userProfile().siswaIds);
+      allow create: if isValidId(trxTabId) && isValidTransaksiTabungan(incoming()) &&
+        incoming().status == 'berhasil' &&
+        incoming().petugasUid == request.auth.uid &&
+        incoming().saldoSesudah >= 0 &&
+        (isBendaharaForUnit(incoming().unitId) || isSuperAdmin());
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 15. Audit Logs (Append-Only)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdminYayasan() || (existing().unitId is string && canAccessUnit(existing().unitId)));
+      allow list: if isAdminYayasan() || (isVerified() && hasUserDoc() && existing().unitId in userProfile().unitIds);
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming()) && incoming().userUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

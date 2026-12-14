@@ -1,0 +1,6 @@
+{
+  "name": "SIPTS — Sistem Informasi Pembayaran & Tabungan Sekolah",
+  "description": "Aplikasi web terintegrasi untuk pengelolaan pembayaran pendidikan, cicilan SPP, potongan biaya, tabungan siswa, dan laporan keuangan yayasan multi-unit dengan hak akses berbasis peran.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

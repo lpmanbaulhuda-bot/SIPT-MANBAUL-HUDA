@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna sistem multi-user beserta peran RBAC, akses unit pendidikan, dan tautan anak untuk wali murid.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "telepon": { "type": "string", "maxLength": 30 },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin_yayasan", "kepala_unit", "bendahara", "operator", "wali_kelas", "wali_murid"]
+        },
+        "unitIds": { "type": "array", "description": "Daftar ID unit yang diizinkan (maksimal 10 unit)." },
+        "kelasId": { "type": "string", "maxLength": 64 },
+        "siswaIds": { "type": "array", "description": "Daftar ID siswa terhubung untuk akun wali murid (maksimal 10 siswa)." },
+        "aktif": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nama", "email", "role", "unitIds", "siswaIds", "aktif"]
+    },
+    "Yayasan": {
+      "title": "Yayasan",
+      "description": "Profil yayasan pendidikan dan konfigurasi aplikasi terpusat.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "alamat": { "type": "string", "maxLength": 300 },
+        "telepon": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "pimpinan": { "type": "string", "maxLength": 120 },
+        "singkatan": { "type": "string", "maxLength": 20 },
+        "prefixPembayaran": { "type": "string", "maxLength": 16 },
+        "prefixTabungan": { "type": "string", "maxLength": 16 },
+        "formatTanggal": { "type": "string", "maxLength": 24 },
+        "metodePembayaranAktif": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "alamat", "telepon", "email", "pimpinan", "prefixPembayaran", "prefixTabungan"]
+    },
+    "UnitPendidikan": {
+      "title": "UnitPendidikan",
+      "description": "Data unit pendidikan di bawah yayasan (TPQ, MADIN, KB, TK, MI, dll).",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "nama": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "jenis": { "type": "string", "maxLength": 60 },
+        "alamat": { "type": "string", "maxLength": 250 },
+        "kepalaUnit": { "type": "string", "maxLength": 120 },
+        "telepon": { "type": "string", "maxLength": 30 },
+        "aktif": { "type": "boolean" }
+      },
+      "required": ["kode", "nama", "jenis", "alamat", "kepalaUnit", "telepon", "aktif"]
+    },
+    "TahunPelajaran": {
+      "title": "TahunPelajaran",
+      "description": "Data tahun pelajaran per unit pendidikan.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggalMulai": { "type": "string", "maxLength": 20 },
+        "tanggalSelesai": { "type": "string", "maxLength": 20 },
+        "aktif": { "type": "boolean" }
+      },
+      "required": ["nama", "unitId", "tanggalMulai", "tanggalSelesai", "aktif"]
+    },
+    "Kelas": {
+      "title": "Kelas",
+      "description": "Data kelas dan rombongan belajar per unit dan tahun pelajaran.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "tingkat": { "type": "string", "maxLength": 40 },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahunPelajaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waliKelas": { "type": "string", "maxLength": 120 },
+        "kapasitas": { "type": "integer" }
+      },
+      "required": ["nama", "tingkat", "unitId", "tahunPelajaranId", "waliKelas", "kapasitas"]
+    },
+    "Siswa": {
+      "title": "Siswa",
+      "description": "Data induk siswa yang terpisah dari riwayat penempatan kelas.",
+      "type": "object",
+      "properties": {
+        "nis": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "nisn": { "type": "string", "maxLength": 32 },
+        "namaLengkap": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "jenisKelamin": { "type": "string", "enum": ["L", "P"] },
+        "tempatLahir": { "type": "string", "maxLength": 80 },
+        "tanggalLahir": { "type": "string", "maxLength": 20 },
+        "alamat": { "type": "string", "maxLength": 250 },
+        "namaAyah": { "type": "string", "maxLength": 120 },
+        "namaIbu": { "type": "string", "maxLength": 120 },
+        "teleponWali": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["aktif", "lulus", "pindah", "nonaktif"] },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waliUserId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["nis", "namaLengkap", "jenisKelamin", "status", "unitId"]
+    },
+    "PenempatanSiswa": {
+      "title": "PenempatanSiswa",
+      "description": "Riwayat penempatan siswa pada unit, kelas, dan tahun pelajaran.",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahunPelajaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kelasId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggalDaftar": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["aktif", "naik_kelas", "lulus", "pindah"] }
+      },
+      "required": ["siswaId", "unitId", "tahunPelajaranId", "kelasId", "tanggalDaftar", "status"]
+    },
+    "JenisPembayaran": {
+      "title": "JenisPembayaran",
+      "description": "Master jenis pembayaran rutin dan nonrutin per unit dan tahun pelajaran.",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "nama": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahunPelajaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nominalTarif": { "type": "number" },
+        "kategori": { "type": "string", "enum": ["rutin", "nonrutin"] },
+        "periode": { "type": "string", "enum": ["bulanan", "semester", "tahunan", "sekali"] },
+        "tanggalJatuhTempo": { "type": "integer" },
+        "aktif": { "type": "boolean" }
+      },
+      "required": ["kode", "nama", "unitId", "tahunPelajaranId", "nominalTarif", "kategori", "periode", "aktif"]
+    },
+    "TarifPembayaran": {
+      "title": "TarifPembayaran",
+      "description": "Pengaturan tarif fleksibel berdasarkan unit, kelas, dan tahun pelajaran.",
+      "type": "object",
+      "properties": {
+        "jenisPembayaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahunPelajaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kelasId": { "type": "string", "maxLength": 64 },
+        "nominal": { "type": "number" }
+      },
+      "required": ["jenisPembayaranId", "unitId", "tahunPelajaranId", "kelasId", "nominal"]
+    },
+    "PotonganSiswa": {
+      "title": "PotonganSiswa",
+      "description": "Keringanan biaya, beasiswa, atau subsidi siswa dengan masa berlaku dan persetujuan.",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jenisPembayaranId": { "type": "string", "maxLength": 64 },
+        "tipePotongan": { "type": "string", "enum": ["persentase", "nominal", "beasiswa", "subsidi_yayasan", "pembebasan", "khusus"] },
+        "nilai": { "type": "number" },
+        "berlakuMulai": { "type": "string", "maxLength": 20 },
+        "berlakuSelesai": { "type": "string", "maxLength": 20 },
+        "keterangan": { "type": "string", "maxLength": 250 },
+        "statusPersetujuan": { "type": "string", "enum": ["menunggu", "disetujui", "ditolak"] },
+        "disetujuiOleh": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["siswaId", "unitId", "jenisPembayaranId", "tipePotongan", "nilai", "statusPersetujuan"]
+    },
+    "Tagihan": {
+      "title": "Tagihan",
+      "description": "Tagihan pembayaran siswa mendukung pembayaran bertahap/cicilan.",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahunPelajaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kelasId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jenisPembayaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "periodeLabel": { "type": "string", "maxLength": 40 },
+        "nominalTarif": { "type": "number" },
+        "nominalPotongan": { "type": "number" },
+        "totalTagihan": { "type": "number" },
+        "totalTerbayar": { "type": "number" },
+        "sisaTagihan": { "type": "number" },
+        "status": { "type": "string", "enum": ["belum_bayar", "belum_lunas", "lunas"] },
+        "jatuhTempo": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["siswaId", "unitId", "tahunPelajaranId", "kelasId", "jenisPembayaranId", "nominalTarif", "nominalPotongan", "totalTagihan", "totalTerbayar", "sisaTagihan", "status"]
+    },
+    "TransaksiPembayaran": {
+      "title": "TransaksiPembayaran",
+      "description": "Catatan transaksi pembayaran pendidikan (tidak boleh dihapus permanen, gunakan status void).",
+      "type": "object",
+      "properties": {
+        "nomorTransaksi": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "tagihanId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siswaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahunPelajaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kelasId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jenisPembayaranId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggalTransaksi": { "type": "string", "maxLength": 32 },
+        "nominalTarif": { "type": "number" },
+        "potonganBiaya": { "type": "number" },
+        "nominalBayar": { "type": "number" },
+        "metodePembayaran": { "type": "string", "enum": ["Tunai", "Transfer Bank", "QRIS", "Lainnya"] },
+        "keterangan": { "type": "string", "maxLength": 250 },
+        "petugasUid": { "type": "string", "maxLength": 128 },
+        "petugasNama": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["berhasil", "void"] },
+        "voidAlasan": { "type": "string", "maxLength": 250 },
+        "voidOleh": { "type": "string", "maxLength": 120 },
+        "voidWaktu": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["nomorTransaksi", "tagihanId", "siswaId", "unitId", "tanggalTransaksi", "nominalBayar", "metodePembayaran", "petugasUid", "petugasNama", "status"]
+    },
+    "RekeningTabungan": {
+      "title": "RekeningTabungan",
+      "description": "Rekening tabungan internal siswa yang terpisah dari pembayaran pendidikan.",
+      "type": "object",
+      "properties": {
+        "nomorRekening": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "siswaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggalPembukaan": { "type": "string", "maxLength": 20 },
+        "saldoAwal": { "type": "number" },
+        "saldoAkhir": { "type": "number" },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] }
+      },
+      "required": ["nomorRekening", "siswaId", "unitId", "tanggalPembukaan", "saldoAwal", "saldoAkhir", "status"]
+    },
+    "TransaksiTabungan": {
+      "title": "TransaksiTabungan",
+      "description": "Mutasi setoran dan penarikan tabungan siswa (immutable audit ledger).",
+      "type": "object",
+      "properties": {
+        "nomorTransaksi": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "rekeningId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siswaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jenis": { "type": "string", "enum": ["setoran", "penarikan"] },
+        "tanggalTransaksi": { "type": "string", "maxLength": 32 },
+        "nominal": { "type": "number" },
+        "saldoSebelum": { "type": "number" },
+        "saldoSesudah": { "type": "number" },
+        "namaPengambil": { "type": "string", "maxLength": 120 },
+        "relasiWali": { "type": "string", "maxLength": 60 },
+        "persetujuanPetugas": { "type": "string", "maxLength": 120 },
+        "keterangan": { "type": "string", "maxLength": 250 },
+        "petugasUid": { "type": "string", "maxLength": 128 },
+        "petugasNama": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["berhasil", "void"] }
+      },
+      "required": ["nomorTransaksi", "rekeningId", "siswaId", "unitId", "jenis", "tanggalTransaksi", "nominal", "saldoSebelum", "saldoSesudah", "petugasUid", "petugasNama", "status"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Catatan audit trail perubahan dan pembatalan transaksi keuangan.",
+      "type": "object",
+      "properties": {
+        "aksi": { "type": "string", "maxLength": 60 },
+        "modul": { "type": "string", "maxLength": 60 },
+        "entitasId": { "type": "string", "maxLength": 80 },
+        "unitId": { "type": "string", "maxLength": 64 },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "userNama": { "type": "string", "maxLength": 120 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "waktu": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["aksi", "modul", "entitasId", "userUid", "userNama", "detail", "waktu"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna, peran RBAC, dan cakupan unit."
+    },
+    "/yayasan/{yayasanId}": {
+      "schema": { "$ref": "#/entities/Yayasan" },
+      "description": "Data profil yayasan dan konfigurasi aplikasi."
+    },
+    "/units/{unitId}": {
+      "schema": { "$ref": "#/entities/UnitPendidikan" },
+      "description": "Master unit pendidikan."
+    },
+    "/tahunPelajaran/{tahunId}": {
+      "schema": { "$ref": "#/entities/TahunPelajaran" },
+      "description": "Master tahun pelajaran per unit."
+    },
+    "/kelas/{kelasId}": {
+      "schema": { "$ref": "#/entities/Kelas" },
+      "description": "Master kelas per unit dan tahun pelajaran."
+    },
+    "/siswa/{siswaId}": {
+      "schema": { "$ref": "#/entities/Siswa" },
+      "description": "Data induk siswa."
+    },
+    "/penempatanSiswa/{penempatanId}": {
+      "schema": { "$ref": "#/entities/PenempatanSiswa" },
+      "description": "Riwayat penempatan kelas siswa."
+    },
+    "/jenisPembayaran/{jenisId}": {
+      "schema": { "$ref": "#/entities/JenisPembayaran" },
+      "description": "Master jenis pembayaran pendidikan."
+    },
+    "/tarifPembayaran/{tarifId}": {
+      "schema": { "$ref": "#/entities/TarifPembayaran" },
+      "description": "Tarif pembayaran fleksibel per kelas."
+    },
+    "/potonganSiswa/{potonganId}": {
+      "schema": { "$ref": "#/entities/PotonganSiswa" },
+      "description": "Riwayat potongan biaya dan subsidi siswa."
+    },
+    "/tagihan/{tagihanId}": {
+      "schema": { "$ref": "#/entities/Tagihan" },
+      "description": "Tagihan siswa yang mendukung cicilan."
+    },
+    "/transaksiPembayaran/{trxId}": {
+      "schema": { "$ref": "#/entities/TransaksiPembayaran" },
+      "description": "Transaksi pembayaran pendidikan dengan dukungan void audit."
+    },
+    "/rekeningTabungan/{rekeningId}": {
+      "schema": { "$ref": "#/entities/RekeningTabungan" },
+      "description": "Rekening tabungan internal siswa."
+    },
+    "/transaksiTabungan/{trxTabId}": {
+      "schema": { "$ref": "#/entities/TransaksiTabungan" },
+      "description": "Mutasi setoran dan penarikan tabungan."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Audit trail aktivitas dan pembatalan transaksi."
+    }
+  }
+}
